@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600" fill="none">
+  <rect width="600" height="600" fill="#F1F5F9"/>
+  <rect x="150" y="170" width="300" height="185" rx="18" fill="#1E293B"/>
+  <rect x="166" y="186" width="268" height="153" rx="10" fill="#38BDF8" opacity="0.25"/>
+  <path d="M250 355L220 420H380L350 355" fill="#64748B"/>
+  <rect x="180" y="420" width="240" height="16" rx="8" fill="#334155"/>
+  <text x="300" y="510" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-size="22" font-weight="700">ALUMINIUM STAND</text>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600" fill="none">
+  <rect width="600" height="600" fill="#ECFDF5"/>
+  <rect x="210" y="185" width="180" height="210" rx="26" fill="#0F172A"/>
+  <rect x="240" y="220" width="50" height="18" rx="6" fill="#10B981"/>
+  <rect x="310" y="220" width="50" height="18" rx="6" fill="#10B981"/>
+  <rect x="245" y="280" width="110" height="32" rx="8" fill="#334155"/>
+  <text x="300" y="510" text-anchor="middle" fill="#064E3B" font-family="system-ui, sans-serif" font-size="22" font-weight="700">GAN 65W CHARGER</text>
+</svg>

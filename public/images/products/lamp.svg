@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600" fill="none">
+  <rect width="600" height="600" fill="#EFF6FF"/>
+  <rect x="210" y="400" width="180" height="28" rx="14" fill="#1E293B"/>
+  <rect x="290" y="210" width="20" height="190" fill="#334155"/>
+  <path d="M185 210C185 155 415 155 415 210H185Z" fill="#0EA5E9"/>
+  <circle cx="300" cy="220" r="32" fill="#FEF08A" opacity="0.8"/>
+  <text x="300" y="510" text-anchor="middle" fill="#1E3A8A" font-family="system-ui, sans-serif" font-size="22" font-weight="700">SMART DESK LAMP</text>
+</svg>

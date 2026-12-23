@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600" fill="none">
+  <rect width="600" height="600" fill="#EEF2FF"/>
+  <rect x="195" y="160" width="210" height="250" rx="42" fill="#312E81"/>
+  <rect x="235" y="120" width="130" height="55" rx="22" fill="#4338CA"/>
+  <rect x="230" y="245" width="140" height="110" rx="18" fill="#6366F1"/>
+  <text x="300" y="510" text-anchor="middle" fill="#312E81" font-family="system-ui, sans-serif" font-size="22" font-weight="700">DAYPACK PRO</text>
+</svg>

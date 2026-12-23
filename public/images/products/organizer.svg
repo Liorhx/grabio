@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600" fill="none">
+  <rect width="600" height="600" fill="#F0FDF4"/>
+  <rect x="160" y="200" width="280" height="210" rx="20" fill="#0D9488"/>
+  <rect x="180" y="220" width="110" height="75" rx="10" fill="#CCFBF1"/>
+  <rect x="310" y="220" width="110" height="75" rx="10" fill="#99F6E4"/>
+  <rect x="180" y="315" width="240" height="75" rx="10" fill="#5EEAD4"/>
+  <text x="300" y="510" text-anchor="middle" fill="#115E59" font-family="system-ui, sans-serif" font-size="22" font-weight="700">DESK ORGANIZER</text>
+</svg>
