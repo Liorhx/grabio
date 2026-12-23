@@ -120,6 +120,11 @@ export interface ShippingAddressDTO {
   deliveryInstructions?: string;
 }
 
+export interface SavedAddressDTO extends ShippingAddressDTO {
+  addressId: string;
+  createdAt?: string;
+}
+
 export interface ShipmentDTO {
   courierName?: string;
   trackingNumber?: string;

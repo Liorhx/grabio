@@ -9,6 +9,7 @@ import {
   generateOrderNumber,
 } from "@/lib/utils/format";
 import { serializeOrder } from "@/lib/services/orders";
+import { saveGuestAddress } from "@/lib/services/addresses";
 import type { OrderDTO } from "@/types";
 import type { z } from "zod";
 import type { checkoutSchema } from "@/lib/validation/schemas";
@@ -236,7 +237,22 @@ export async function placeGuestOrder(params: {
     );
   }
 
-  // 6. Clear cart ONLY after successful order creation
+  // 6. Save address to current guest session for faster future checkouts
+  await saveGuestAddress(guestId, {
+    fullName: input.fullName,
+    phone: input.phone,
+    pincode: input.pincode,
+    state: input.state,
+    city: input.city,
+    houseNumber: input.houseNumber,
+    street: input.street,
+    landmark: input.landmark,
+    deliveryInstructions: input.deliveryInstructions,
+  }).catch((err) => {
+    console.error("Non-fatal: failed to save address to session:", err);
+  });
+
+  // 7. Clear cart ONLY after successful order creation
   await Cart.updateOne({ guestId }, { $set: { items: [] } });
 
   return {

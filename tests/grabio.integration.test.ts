@@ -57,6 +57,11 @@ import {
   updateAdminOrder,
   updateAdminProduct,
 } from "@/lib/services/admin";
+import {
+  deleteGuestAddress,
+  getGuestAddresses,
+  saveGuestAddress,
+} from "@/lib/services/addresses";
 import { detectImageMimeFromBytes } from "@/lib/security/image-upload";
 import { sanitizeObject } from "@/lib/security/sanitize";
 import { assertSameOrigin } from "@/lib/security/csrf";
@@ -364,12 +369,35 @@ describe("GRABIO End-to-End Integration Suite", () => {
       },
     });
 
-    // Owner session sees order
+    // Owner session sees order and auto-saved address
     const ownerOrders = await getGuestOrders(ownerSession.guestId);
     expect(ownerOrders).toHaveLength(1);
+    const savedAddrs = await getGuestAddresses(ownerSession.guestId);
+    expect(savedAddrs).toHaveLength(1);
+    expect(savedAddrs[0].fullName).toBe("Sneha Nair");
 
-    // Attacker / different guest session cannot view or cancel owner's order even knowing orderNumber
+    // Owner can add a second address and remove the first, while another guest cannot see them
+    const { addresses: afterAdd } = await saveGuestAddress(ownerSession.guestId, {
+      fullName: "Sneha Work",
+      phone: "9845098450",
+      pincode: "560002",
+      state: "Karnataka",
+      city: "Bengaluru",
+      houseNumber: "Tech Park 2",
+      street: "Outer Ring Road",
+      landmark: "",
+      deliveryInstructions: "",
+    });
+    expect(afterAdd).toHaveLength(2);
+    const afterDelete = await deleteGuestAddress(
+      ownerSession.guestId,
+      savedAddrs[0].addressId
+    );
+    expect(afterDelete).toHaveLength(1);
+
+    // Attacker / different guest session cannot view or cancel owner's order or addresses
     const attackerSession = await ensureGuestSession();
+    expect(await getGuestAddresses(attackerSession.guestId)).toHaveLength(0);
     const unauthorizedRead = await getAuthorizedOrder({
       orderNumber: order.orderNumber,
       guestId: attackerSession.guestId,

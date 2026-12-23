@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,12 +8,16 @@ import {
   CheckCircle2,
   Loader2,
   Minus,
+  Phone,
   Plus,
   ShoppingBag,
+  Trash2,
+  User,
   X,
 } from "lucide-react";
 import { useStore } from "@/components/providers/StoreProvider";
 import { formatINR } from "@/lib/utils/format";
+import type { SavedAddressDTO } from "@/types";
 
 const INDIAN_STATES = [
   "Andhra Pradesh",
@@ -48,6 +52,30 @@ const INDIAN_STATES = [
   "West Bengal",
 ];
 
+interface AddressFormFields {
+  fullName: string;
+  phone: string;
+  pincode: string;
+  state: string;
+  city: string;
+  houseNumber: string;
+  street: string;
+  landmark: string;
+  deliveryInstructions: string;
+}
+
+const EMPTY_FORM: AddressFormFields = {
+  fullName: "",
+  phone: "",
+  pincode: "",
+  state: "",
+  city: "",
+  houseNumber: "",
+  street: "",
+  landmark: "",
+  deliveryInstructions: "",
+};
+
 function createIdempotencyKey() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
     return crypto.randomUUID();
@@ -55,32 +83,75 @@ function createIdempotencyKey() {
   return `idem_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
+function normalizePhoneClient(raw: string): string | null {
+  const cleanPhone = raw.replace(/\D/g, "");
+  const phone10 =
+    cleanPhone.length === 12 && cleanPhone.startsWith("91")
+      ? cleanPhone.slice(2)
+      : cleanPhone.length === 11 && cleanPhone.startsWith("0")
+        ? cleanPhone.slice(1)
+        : cleanPhone;
+  return /^[6-9]\d{9}$/.test(phone10) ? phone10 : null;
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, isCartLoading, updateQuantity, refreshCart } = useStore();
+  const { cart, isCartLoading, sessionReady, updateQuantity, refreshCart } =
+    useStore();
   const idempotencyKey = useMemo(() => createIdempotencyKey(), []);
 
-  const [form, setForm] = useState({
-    fullName: "",
-    phone: "",
-    pincode: "",
-    state: "",
-    city: "",
-    houseNumber: "",
-    street: "",
-    landmark: "",
-    deliveryInstructions: "",
-  });
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddressDTO[]>([]);
+  const [loadingAddresses, setLoadingAddresses] = useState(true);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>("");
+
+  const [form, setForm] = useState<AddressFormFields>(EMPTY_FORM);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [modalForm, setModalForm] = useState<AddressFormFields>(EMPTY_FORM);
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [modalError, setModalError] = useState("");
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [normalizedPhone, setNormalizedPhone] = useState("");
+  const [pendingPayload, setPendingPayload] =
+    useState<AddressFormFields | null>(null);
 
-  function updateField(field: keyof typeof form, value: string) {
-    setForm((prev) => ({ ...prev, [field]: value }));
-  }
+  useEffect(() => {
+    if (!sessionReady) return;
+    let active = true;
+
+    async function loadAddresses() {
+      try {
+        const res = await fetch("/api/addresses", { cache: "no-store" });
+        if (res.ok && active) {
+          const data = (await res.json()) as { addresses?: SavedAddressDTO[] };
+          const list = data.addresses ?? [];
+          setSavedAddresses(list);
+          if (list.length > 0) {
+            setSelectedAddressId(list[0].addressId);
+          }
+        }
+      } catch {
+        // Fallback to manual form
+      } finally {
+        if (active) setLoadingAddresses(false);
+      }
+    }
+
+    void loadAddresses();
+    return () => {
+      active = false;
+    };
+  }, [sessionReady]);
+
+  const selectedAddress = useMemo(
+    () =>
+      savedAddresses.find((a) => a.addressId === selectedAddressId) ||
+      savedAddresses[0] ||
+      null,
+    [savedAddresses, selectedAddressId]
+  );
 
   async function handleQtyChange(productId: string, nextQty: number) {
     setBusyId(productId);
@@ -92,19 +163,96 @@ export default function CheckoutPage() {
     setBusyId(null);
   }
 
+  async function handleSaveNewAddress(e: React.FormEvent) {
+    e.preventDefault();
+    setModalError("");
+
+    const phone10 = normalizePhoneClient(modalForm.phone);
+    if (!phone10) {
+      setModalError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (!/^[1-9]\d{5}$/.test(modalForm.pincode.trim())) {
+      setModalError("Please enter a valid 6-digit pincode.");
+      return;
+    }
+
+    setSavingAddress(true);
+    try {
+      const res = await fetch("/api/addresses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...modalForm,
+          phone: phone10,
+        }),
+      });
+      const data = (await res.json()) as {
+        addresses?: SavedAddressDTO[];
+        savedAddress?: SavedAddressDTO;
+        error?: string;
+      };
+
+      if (!res.ok || !data.addresses) {
+        setModalError(data.error || "Unable to save address.");
+        setSavingAddress(false);
+        return;
+      }
+
+      setSavedAddresses(data.addresses);
+      if (data.savedAddress) {
+        setSelectedAddressId(data.savedAddress.addressId);
+      }
+      setModalForm(EMPTY_FORM);
+      setAddModalOpen(false);
+    } catch {
+      setModalError("Network error while saving address.");
+    } finally {
+      setSavingAddress(false);
+    }
+  }
+
+  async function handleDeleteAddress(addressId: string) {
+    try {
+      const res = await fetch(
+        `/api/addresses?addressId=${encodeURIComponent(addressId)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { addresses?: SavedAddressDTO[] };
+        const list = data.addresses ?? [];
+        setSavedAddresses(list);
+        if (selectedAddressId === addressId) {
+          setSelectedAddressId(list[0]?.addressId || "");
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
   function handleReviewSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
 
-    const cleanPhone = form.phone.replace(/\D/g, "");
-    const phone10 =
-      cleanPhone.length === 12 && cleanPhone.startsWith("91")
-        ? cleanPhone.slice(2)
-        : cleanPhone.length === 11 && cleanPhone.startsWith("0")
-          ? cleanPhone.slice(1)
-          : cleanPhone;
+    if (selectedAddress) {
+      setPendingPayload({
+        fullName: selectedAddress.fullName,
+        phone: selectedAddress.phone,
+        pincode: selectedAddress.pincode,
+        state: selectedAddress.state,
+        city: selectedAddress.city,
+        houseNumber: selectedAddress.houseNumber,
+        street: selectedAddress.street,
+        landmark: selectedAddress.landmark || "",
+        deliveryInstructions: selectedAddress.deliveryInstructions || "",
+      });
+      setConfirmOpen(true);
+      return;
+    }
 
-    if (!/^[6-9]\d{9}$/.test(phone10)) {
+    const phone10 = normalizePhoneClient(form.phone);
+    if (!phone10) {
       setError("Please enter a valid 10-digit mobile number.");
       return;
     }
@@ -113,12 +261,15 @@ export default function CheckoutPage() {
       return;
     }
 
-    setNormalizedPhone(phone10);
+    setPendingPayload({
+      ...form,
+      phone: phone10,
+    });
     setConfirmOpen(true);
   }
 
   async function handlePlaceOrder() {
-    if (submitting) return;
+    if (submitting || !pendingPayload) return;
     setError("");
     setSubmitting(true);
 
@@ -127,8 +278,7 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...form,
-          phone: normalizedPhone,
+          ...pendingPayload,
           paymentMethod: "COD",
           idempotencyKey,
         }),
@@ -156,7 +306,7 @@ export default function CheckoutPage() {
     }
   }
 
-  if (isCartLoading && cart.items.length === 0) {
+  if ((isCartLoading && cart.items.length === 0) || loadingAddresses) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="animate-pulse h-64 rounded-xl bg-slate-200" />
@@ -202,110 +352,229 @@ export default function CheckoutPage() {
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
-            <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Address
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Please add your address
-              </p>
-            </div>
+          {selectedAddress ? (
+            <>
+              {/* Contact Details Card */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Contact Details
+                </h2>
+                <div className="flex flex-wrap items-center gap-6 text-sm text-slate-900">
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <User className="h-4 w-4 text-rose-500" />
+                    <span>{selectedAddress.fullName}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Phone className="h-4 w-4 text-rose-500" />
+                    <span>+91 {selectedAddress.phone}</span>
+                  </span>
+                </div>
+              </div>
 
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {/* Saved Delivery Address Selector */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Delivery Address
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      Choose where to deliver this order
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalForm({
+                        ...EMPTY_FORM,
+                        fullName: selectedAddress.fullName,
+                        phone: selectedAddress.phone,
+                      });
+                      setModalError("");
+                      setAddModalOpen(true);
+                    }}
+                    className="rounded-lg border border-rose-300 bg-white px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 shrink-0"
+                  >
+                    Add address
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {savedAddresses.map((addr) => {
+                    const isSelected =
+                      addr.addressId === selectedAddress.addressId;
+                    return (
+                      <div
+                        key={addr.addressId}
+                        onClick={() => setSelectedAddressId(addr.addressId)}
+                        className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
+                          isSelected
+                            ? "border-rose-300 bg-rose-50/30"
+                            : "border-slate-200 hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span
+                            className={`mt-1 h-4 w-4 shrink-0 rounded-full ${
+                              isSelected
+                                ? "border-4 border-rose-600 bg-white"
+                                : "border border-slate-300 bg-white"
+                            }`}
+                          />
+                          <div className="text-sm min-w-0">
+                            <p className="font-semibold text-slate-900">
+                              {addr.fullName}, +91{addr.phone}
+                            </p>
+                            <p className="mt-0.5 text-xs sm:text-sm text-slate-600">
+                              {addr.houseNumber}, {addr.street}
+                              {addr.landmark ? `, ${addr.landmark}` : ""},{" "}
+                              {addr.city}, {addr.state} - {addr.pincode}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteAddress(addr.addressId);
+                          }}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 shrink-0"
+                          aria-label="Remove saved address"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+              <div>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Address
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Please add your address
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={form.fullName}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, fullName: e.target.value }))
+                  }
+                  placeholder="Customer Name *"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                />
+
+                <input
+                  type="tel"
+                  required
+                  value={form.phone}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, phone: e.target.value }))
+                  }
+                  placeholder="Mobile Number *"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                />
+              </div>
+
               <input
                 type="text"
                 required
-                value={form.fullName}
-                onChange={(e) => updateField("fullName", e.target.value)}
-                placeholder="Customer Name *"
-                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-              />
-
-              <input
-                type="tel"
-                required
-                value={form.phone}
-                onChange={(e) => updateField("phone", e.target.value)}
-                placeholder="Mobile Number *"
-                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-              />
-            </div>
-
-            <input
-              type="text"
-              required
-              value={form.houseNumber}
-              onChange={(e) => updateField("houseNumber", e.target.value)}
-              placeholder="House / Flat / Building (Address Line 1) *"
-              className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-            />
-
-            <input
-              type="text"
-              required
-              value={form.street}
-              onChange={(e) => updateField("street", e.target.value)}
-              placeholder="Street / Locality / Area (Address Line 2) *"
-              className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-            />
-
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-              <input
-                type="text"
-                required
-                inputMode="numeric"
-                maxLength={6}
-                value={form.pincode}
-                onChange={(e) => updateField("pincode", e.target.value)}
-                placeholder="Pincode *"
-                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-              />
-
-              <input
-                type="text"
-                required
-                value={form.city}
-                onChange={(e) => updateField("city", e.target.value)}
-                placeholder="City *"
-                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-              />
-
-              <select
-                required
-                value={form.state}
-                onChange={(e) => updateField("state", e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:outline-none"
-              >
-                <option value="">State *</option>
-                {INDIAN_STATES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <input
-                type="text"
-                value={form.landmark}
-                onChange={(e) => updateField("landmark", e.target.value)}
-                placeholder="Landmark (Optional)"
-                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-              />
-
-              <input
-                type="text"
-                value={form.deliveryInstructions}
+                value={form.houseNumber}
                 onChange={(e) =>
-                  updateField("deliveryInstructions", e.target.value)
+                  setForm((p) => ({ ...p, houseNumber: e.target.value }))
                 }
-                placeholder="Delivery instructions (Optional)"
+                placeholder="House / Flat / Building (Address Line 1) *"
                 className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
               />
+
+              <input
+                type="text"
+                required
+                value={form.street}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, street: e.target.value }))
+                }
+                placeholder="Street / Locality / Area (Address Line 2) *"
+                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+              />
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                <input
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={form.pincode}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, pincode: e.target.value }))
+                  }
+                  placeholder="Pincode *"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                />
+
+                <input
+                  type="text"
+                  required
+                  value={form.city}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, city: e.target.value }))
+                  }
+                  placeholder="City *"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                />
+
+                <select
+                  required
+                  value={form.state}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, state: e.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:outline-none"
+                >
+                  <option value="">State *</option>
+                  {INDIAN_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={form.landmark}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, landmark: e.target.value }))
+                  }
+                  placeholder="Landmark (Optional)"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                />
+
+                <input
+                  type="text"
+                  value={form.deliveryInstructions}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      deliveryInstructions: e.target.value,
+                    }))
+                  }
+                  placeholder="Delivery instructions (Optional)"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -445,6 +714,165 @@ export default function CheckoutPage() {
         </aside>
       </form>
 
+      {/* Add Address Modal */}
+      {addModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">
+                Add delivery address
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {modalError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {modalError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveNewAddress} className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={modalForm.fullName}
+                  onChange={(e) =>
+                    setModalForm((p) => ({ ...p, fullName: e.target.value }))
+                  }
+                  placeholder="Customer Name *"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="tel"
+                  required
+                  value={modalForm.phone}
+                  onChange={(e) =>
+                    setModalForm((p) => ({ ...p, phone: e.target.value }))
+                  }
+                  placeholder="Mobile Number *"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm"
+                />
+              </div>
+
+              <input
+                type="text"
+                required
+                value={modalForm.houseNumber}
+                onChange={(e) =>
+                  setModalForm((p) => ({ ...p, houseNumber: e.target.value }))
+                }
+                placeholder="House / Flat / Building (Address Line 1) *"
+                className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm"
+              />
+
+              <input
+                type="text"
+                required
+                value={modalForm.street}
+                onChange={(e) =>
+                  setModalForm((p) => ({ ...p, street: e.target.value }))
+                }
+                placeholder="Street / Locality / Area (Address Line 2) *"
+                className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm"
+              />
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <input
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={modalForm.pincode}
+                  onChange={(e) =>
+                    setModalForm((p) => ({ ...p, pincode: e.target.value }))
+                  }
+                  placeholder="Pincode *"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  required
+                  value={modalForm.city}
+                  onChange={(e) =>
+                    setModalForm((p) => ({ ...p, city: e.target.value }))
+                  }
+                  placeholder="City *"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <select
+                  required
+                  value={modalForm.state}
+                  onChange={(e) =>
+                    setModalForm((p) => ({ ...p, state: e.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm"
+                >
+                  <option value="">State *</option>
+                  {INDIAN_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={modalForm.landmark}
+                  onChange={(e) =>
+                    setModalForm((p) => ({ ...p, landmark: e.target.value }))
+                  }
+                  placeholder="Landmark (Optional)"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  value={modalForm.deliveryInstructions}
+                  onChange={(e) =>
+                    setModalForm((p) => ({
+                      ...p,
+                      deliveryInstructions: e.target.value,
+                    }))
+                  }
+                  placeholder="Instructions (Optional)"
+                  className="w-full rounded-lg border border-slate-200 px-3.5 py-2 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAddress}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {savingAddress && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}
+                  <span>Save address</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Order Modal */}
       {confirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">

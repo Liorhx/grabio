@@ -32,7 +32,7 @@ export const cartUpdateSchema = z.object({
   quantity: z.number().int().min(0).max(20),
 });
 
-export const checkoutSchema = z.object({
+export const addressInputSchema = z.object({
   fullName: z
     .string()
     .trim()
@@ -54,6 +54,9 @@ export const checkoutSchema = z.object({
     .max(200),
   landmark: z.string().trim().max(160).optional().default(""),
   deliveryInstructions: z.string().trim().max(300).optional().default(""),
+});
+
+export const checkoutSchema = addressInputSchema.extend({
   paymentMethod: z.literal("COD").default("COD"),
   idempotencyKey: z
     .string()
