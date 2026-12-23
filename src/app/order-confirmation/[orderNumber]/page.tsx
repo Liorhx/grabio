@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   MapPin,
   ShieldAlert,
-  Truck,
   Wallet,
 } from "lucide-react";
 import {
@@ -12,29 +11,15 @@ import {
   getValidGuestSession,
 } from "@/lib/auth/guest-session";
 import { getAuthorizedOrder } from "@/lib/services/orders";
-import { formatDateTimeIN, formatINR } from "@/lib/utils/format";
+import { formatDateTimeIN, formatINR, getWhatsAppSupportUrl } from "@/lib/utils/format";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { OrderStatusBadge } from "@/components/store/OrderStatusBadge";
 import { OrderReferenceSaver } from "@/components/store/OrderReferenceSaver";
 import { CancelOrderButton } from "@/components/store/CancelOrderButton";
+import { OrderProgressTracker } from "@/components/store/OrderProgressTracker";
 import { CANCELLABLE_BY_CUSTOMER_STATUSES } from "@/types";
 
 export const dynamic = "force-dynamic";
-
-function getProgressStep(status: string): number {
-  switch (status) {
-    case "Delivered":
-      return 4;
-    case "Shipped":
-    case "Out for Delivery":
-      return 3;
-    case "Confirmed":
-    case "Processing":
-    case "Submitted to Supplier":
-      return 2;
-    default:
-      return 1;
-  }
-}
 
 export default async function OrderConfirmationPage({
   params,
@@ -82,7 +67,6 @@ export default async function OrderConfirmationPage({
   }
 
   const totalItems = order.items.reduce((acc, i) => acc + i.quantity, 0);
-  const progressStep = getProgressStep(order.status);
   const canCancel = CANCELLABLE_BY_CUSTOMER_STATUSES.includes(order.status);
 
   return (
@@ -126,47 +110,7 @@ export default async function OrderConfirmationPage({
         </div>
       </div>
 
-      {/* 4-Step Progress Tracker */}
-      {order.status !== "Cancelled" && order.status !== "Returned" && (
-        <div className="rounded-xl border border-slate-200 bg-white px-6 py-5">
-          <div className="grid grid-cols-4 gap-2 text-center text-xs">
-            {[
-              { step: 1, label: "Ordered" },
-              { step: 2, label: "Confirmed" },
-              { step: 3, label: "In Transit" },
-              { step: 4, label: "Delivered" },
-            ].map((s) => {
-              const active = progressStep >= s.step;
-              return (
-                <div key={s.step} className="flex flex-col items-center gap-1.5">
-                  <div
-                    className={`flex h-7 w-7 items-center justify-center rounded-full border-2 ${
-                      active
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                        : "border-slate-200 bg-white text-slate-400"
-                    }`}
-                  >
-                    {active ? (
-                      <CheckCircle2 className="h-4 w-4" />
-                    ) : (
-                      <Truck className="h-3.5 w-3.5" />
-                    )}
-                  </div>
-                  <span
-                    className={
-                      active
-                        ? "font-semibold text-slate-900"
-                        : "text-slate-400"
-                    }
-                  >
-                    {s.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <OrderProgressTracker status={order.status} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7 space-y-5">
@@ -283,6 +227,28 @@ export default async function OrderConfirmationPage({
                 {formatINR(order.totalAmount)}
               </span>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-5 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                Need help with this order?
+              </p>
+              <p className="text-xs text-slate-500">
+                We reply on WhatsApp within minutes.
+              </p>
+            </div>
+            <a
+              href={getWhatsAppSupportUrl(
+                `Hi Grabio, I need help with my order #${order.orderNumber}.`
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 shrink-0"
+            >
+              <WhatsAppIcon className="h-4 w-4 shrink-0" />
+              <span>Chat</span>
+            </a>
           </div>
         </div>
       </div>

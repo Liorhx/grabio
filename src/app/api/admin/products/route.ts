@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { AdminAuthError, requireAdmin } from "@/lib/auth/admin-auth";
-import {
-  AdminServiceError,
-  createAdminProduct,
-  listAdminProducts,
-} from "@/lib/services/admin";
+import { AdminServiceError, createAdminProduct, listAdminProducts } from "@/lib/services/admin";
+import { revalidateCatalogCache } from "@/lib/cache/revalidate-catalog";
 import { assertSameOrigin } from "@/lib/security/csrf";
 import { getClientIp } from "@/lib/security/rate-limit";
 import { sanitizeObject } from "@/lib/security/sanitize";
@@ -58,6 +55,7 @@ export async function POST(request: Request) {
       parsed.data,
       getClientIp(request)
     );
+    revalidateCatalogCache(product.slug);
     return NextResponse.json({ product }, { status: 201 });
   } catch (err) {
     if (err instanceof AdminAuthError || err instanceof AdminServiceError) {

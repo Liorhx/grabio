@@ -30,6 +30,15 @@ export function generateOrderNumber(): string {
   return `GRB-${yyyy}${mm}${dd}-${suffix}`;
 }
 
+export const SUPPORT_WHATSAPP_NUMBER = "919044914653";
+export const SUPPORT_WHATSAPP_DISPLAY = "+91 9044914653";
+
+export function getWhatsAppSupportUrl(message?: string): string {
+  const base = `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}`;
+  if (!message) return base;
+  return `${base}?text=${encodeURIComponent(message)}`;
+}
+
 export function formatDateTimeIN(date: string | Date): string {
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",

@@ -4,6 +4,7 @@ import {
   ensureGuestSession,
 } from "@/lib/auth/guest-session";
 import { CheckoutError, placeGuestOrder } from "@/lib/services/checkout";
+import { revalidateCatalogCache } from "@/lib/cache/revalidate-catalog";
 import { assertSameOrigin } from "@/lib/security/csrf";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { sanitizeObject } from "@/lib/security/sanitize";
@@ -41,6 +42,10 @@ export async function POST(request: Request) {
       guestId: session.guestId,
       input: parsed.data,
     });
+
+    if (!result.isDuplicate) {
+      revalidateCatalogCache();
+    }
 
     const response = NextResponse.json(
       {

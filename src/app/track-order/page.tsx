@@ -13,6 +13,7 @@ import {
 import { formatDateTimeIN, formatINR } from "@/lib/utils/format";
 import { CANCELLABLE_BY_CUSTOMER_STATUSES, type OrderDTO } from "@/types";
 import { OrderStatusBadge } from "@/components/store/OrderStatusBadge";
+import { OrderProgressTracker } from "@/components/store/OrderProgressTracker";
 import { CancelOrderButton } from "@/components/store/CancelOrderButton";
 
 function TrackOrderContent() {
@@ -243,6 +244,8 @@ function TrackOrderContent() {
             </div>
             <OrderStatusBadge status={order.status} />
           </div>
+
+          <OrderProgressTracker status={order.status} />
 
           {order.shipment?.trackingNumber && (
             <div className="rounded-2xl bg-sky-50 border border-sky-200 p-4 text-sm text-sky-900 flex flex-wrap items-center justify-between gap-2">

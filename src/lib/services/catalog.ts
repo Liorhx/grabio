@@ -141,6 +141,9 @@ export async function queryPublishedProducts(options: ProductQueryOptions = {}) 
 
   const [docs, total] = await Promise.all([
     Product.find(filter)
+      .select(
+        "name slug sku shortDescription price originalPrice discountPercent stock category images isPublished isActive isFeatured soldCount tags createdAt updatedAt"
+      )
       .populate("category", "name slug isActive sortOrder")
       .sort(sortStage)
       .skip(skip)
@@ -150,7 +153,9 @@ export async function queryPublishedProducts(options: ProductQueryOptions = {}) 
   ]);
 
   return {
-    products: docs.map((d) => serializeProduct(d as unknown as Record<string, unknown>)),
+    products: docs.map((d) =>
+      serializeProduct({ description: "", ...(d as unknown as Record<string, unknown>) })
+    ),
     total,
     page,
     limit,

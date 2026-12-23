@@ -1,11 +1,16 @@
 import Link from "next/link";
-import { ShoppingBag, ShieldCheck, Truck, Wallet } from "lucide-react";
+import { Lock, ShoppingBag, Truck } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
+import {
+  getWhatsAppSupportUrl,
+  SUPPORT_WHATSAPP_DISPLAY,
+} from "@/lib/utils/format";
 
 export function Footer() {
   return (
-    <footer className="mt-16 border-t border-slate-200 bg-white">
+    <footer className="mt-16 border-t border-slate-200 bg-white pb-16 sm:pb-0">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-8 sm:grid-cols-3">
           <div>
             <Link
               href="/"
@@ -51,27 +56,23 @@ export function Footer() {
             <h3 className="text-sm font-semibold text-slate-900">Store Promise</h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
               <li className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-emerald-600" />
+                <span>Secure payments</span>
+              </li>
+              <li className="flex items-center gap-2">
                 <Truck className="h-4 w-4 text-emerald-600" />
                 <span>Free delivery on all products</span>
               </li>
-              <li className="flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-emerald-600" />
-                <span>Cash on Delivery available</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                <span>Order tracking</span>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">Store</h3>
-            <ul className="mt-3 space-y-2 text-sm text-slate-600">
               <li>
-                <Link href="/admin" className="hover:text-slate-900">
-                  Admin Panel
-                </Link>
+                <a
+                  href={getWhatsAppSupportUrl("Hi Grabio, I need support.")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 hover:text-slate-900"
+                >
+                  <WhatsAppIcon className="h-4 w-4 shrink-0" />
+                  <span>WhatsApp: {SUPPORT_WHATSAPP_DISPLAY}</span>
+                </a>
               </li>
             </ul>
           </div>

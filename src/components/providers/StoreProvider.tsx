@@ -105,15 +105,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        await fetch("/api/session", { method: "POST" });
+        const res = await fetch("/api/session", {
+          method: "POST",
+          cache: "no-store",
+        });
+        if (res.ok && active) {
+          const data = (await res.json()) as { cart?: CartSummaryDTO };
+          if (data.cart) {
+            setCart(data.cart);
+            saveNonSensitiveCartCache(data.cart);
+          }
+        } else if (active) {
+          await refreshCart();
+        }
       } catch {
-        // Ignore; cart/checkout endpoints also ensure session
+        if (active) await refreshCart();
       } finally {
-        if (active) setSessionReady(true);
-      }
-
-      if (active) {
-        await refreshCart();
+        if (active) {
+          setSessionReady(true);
+          setIsCartLoading(false);
+        }
       }
     }
 

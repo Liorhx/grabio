@@ -96,7 +96,7 @@ function normalizePhoneClient(raw: string): string | null {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, isCartLoading, sessionReady, updateQuantity, refreshCart } =
+  const { cart, isCartLoading, updateQuantity, refreshCart } =
     useStore();
   const idempotencyKey = useMemo(() => createIdempotencyKey(), []);
 
@@ -118,7 +118,6 @@ export default function CheckoutPage() {
     useState<AddressFormFields | null>(null);
 
   useEffect(() => {
-    if (!sessionReady) return;
     let active = true;
 
     async function loadAddresses() {
@@ -143,7 +142,7 @@ export default function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, [sessionReady]);
+  }, []);
 
   const selectedAddress = useMemo(
     () =>
@@ -332,8 +331,8 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-6 flex items-center gap-2 text-sm">
+    <div className="mx-auto max-w-6xl px-3 py-5 pb-24 sm:px-6 sm:py-8 sm:pb-8 lg:px-8">
+      <div className="mb-5 flex items-center gap-2 text-sm">
         <Link href="/cart" className="text-slate-500 hover:text-slate-900">
           Shopping Cart
         </Link>
@@ -342,8 +341,9 @@ export default function CheckoutPage() {
       </div>
 
       <form
+        id="grabio-checkout-form"
         onSubmit={handleReviewSubmit}
-        className="grid grid-cols-1 gap-8 lg:grid-cols-12"
+        className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-12"
       >
         <div className="lg:col-span-7 space-y-5">
           {error && (
@@ -707,12 +707,32 @@ export default function CheckoutPage() {
           <button
             type="submit"
             disabled={submitting || cart.hasUnavailableItems}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-5 py-3 text-sm font-semibold text-white hover:bg-rose-700 disabled:bg-slate-300"
+            className="hidden sm:inline-flex w-full items-center justify-center gap-2 rounded-lg bg-rose-600 px-5 py-3 text-sm font-semibold text-white hover:bg-rose-700 disabled:bg-slate-300"
           >
             <span>Order Now</span>
           </button>
         </aside>
       </form>
+
+      {/* Mobile Sticky Bottom Checkout Bar */}
+      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-4 sm:hidden">
+        <div>
+          <p className="text-base font-bold text-slate-900">
+            {formatINR(cart.totalAmount)}
+          </p>
+          <p className="text-[11px] font-medium text-emerald-700">
+            FREE Delivery
+          </p>
+        </div>
+        <button
+          type="submit"
+          form="grabio-checkout-form"
+          disabled={submitting || cart.hasUnavailableItems}
+          className="h-11 flex-1 max-w-[200px] inline-flex items-center justify-center rounded-lg bg-rose-600 px-5 text-sm font-semibold text-white hover:bg-rose-700 disabled:bg-slate-300"
+        >
+          Order Now
+        </button>
+      </div>
 
       {/* Add Address Modal */}
       {addModalOpen && (

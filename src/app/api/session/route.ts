@@ -3,8 +3,20 @@ import {
   attachGuestCookie,
   ensureGuestSession,
 } from "@/lib/auth/guest-session";
+import { buildCartSummary } from "@/lib/services/cart";
 import { assertSameOrigin } from "@/lib/security/csrf";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
+
+const EMPTY_CART = {
+  items: [],
+  itemCount: 0,
+  subtotal: 0,
+  totalSavings: 0,
+  shippingFee: 0,
+  totalAmount: 0,
+  freeShippingRemaining: 0,
+  hasUnavailableItems: false,
+};
 
 async function handleSession(request: Request) {
   const ip = getClientIp(request);
@@ -17,10 +29,15 @@ async function handleSession(request: Request) {
   }
 
   const session = await ensureGuestSession(request.headers.get("user-agent"));
+  const cart = session.isNew
+    ? EMPTY_CART
+    : await buildCartSummary(session.guestId);
+
   const response = NextResponse.json({
     active: true,
     isNew: session.isNew,
     expiresAt: session.expiresAt.toISOString(),
+    cart,
   });
 
   if (session.isNew || session.refreshed) {

@@ -6,6 +6,7 @@ import { getGuestOrders } from "@/lib/services/orders";
 import { formatDateTimeIN, formatINR } from "@/lib/utils/format";
 import { CANCELLABLE_BY_CUSTOMER_STATUSES } from "@/types";
 import { OrderStatusBadge } from "@/components/store/OrderStatusBadge";
+import { OrderProgressTracker } from "@/components/store/OrderProgressTracker";
 import { CancelOrderButton } from "@/components/store/CancelOrderButton";
 
 export const dynamic = "force-dynamic";
@@ -87,6 +88,8 @@ export default async function MyOrdersPage() {
                     </p>
                   </div>
                 </div>
+
+                <OrderProgressTracker status={order.status} />
 
                 <ul className="divide-y divide-slate-100">
                   {order.items.map((item) => (

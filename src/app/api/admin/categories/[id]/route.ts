@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AdminAuthError, requireAdmin } from "@/lib/auth/admin-auth";
 import { AdminServiceError, updateAdminCategory } from "@/lib/services/admin";
+import { revalidateCatalogCache } from "@/lib/cache/revalidate-catalog";
 import { assertSameOrigin } from "@/lib/security/csrf";
 import { getClientIp } from "@/lib/security/rate-limit";
 import { sanitizeObject } from "@/lib/security/sanitize";
@@ -32,6 +33,7 @@ export async function PATCH(
       parsed.data,
       getClientIp(request)
     );
+    revalidateCatalogCache();
     return NextResponse.json({ category });
   } catch (err) {
     if (err instanceof AdminAuthError || err instanceof AdminServiceError) {

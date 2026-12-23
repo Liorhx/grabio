@@ -1,20 +1,29 @@
 import Link from "next/link";
+import { unstable_cache } from "next/cache";
 import { queryPublishedProducts } from "@/lib/services/catalog";
 import { ProductCard } from "@/components/store/ProductCard";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+
+const getCachedStorefrontProducts = unstable_cache(
+  async () => {
+    return queryPublishedProducts({
+      sort: "featured",
+      page: 1,
+      limit: 24,
+    });
+  },
+  ["storefront-home-products"],
+  { revalidate: 60, tags: ["catalog"] }
+);
 
 export default async function HomePage() {
-  const catalog = await queryPublishedProducts({
-    sort: "featured",
-    page: 1,
-    limit: 24,
-  });
+  const catalog = await getCachedStorefrontProducts();
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+    <div className="mx-auto max-w-7xl px-3 py-5 sm:px-6 lg:px-8 space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
           Products
         </h1>
       </div>
@@ -33,9 +42,13 @@ export default async function HomePage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {catalog.products.map((product) => (
-            <ProductCard key={product._id} product={product} />
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-4">
+          {catalog.products.map((product, index) => (
+            <ProductCard
+              key={product._id}
+              product={product}
+              priority={index < 4}
+            />
           ))}
         </div>
       )}
