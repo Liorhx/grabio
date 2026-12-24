@@ -70,9 +70,10 @@ export const orderRecoveryRequestSchema = z.object({
   orderNumber: z
     .string()
     .trim()
-    .toUpperCase()
-    .min(5, "Order number is required")
-    .max(40),
+    .transform((val) => val.replace(/^#+/, "").trim().toUpperCase())
+    .refine((val) => val.length >= 5 && val.length <= 40, {
+      message: "Enter a valid order number",
+    }),
   phone: indianPhoneSchema,
 });
 

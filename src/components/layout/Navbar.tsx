@@ -1,12 +1,12 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Package,
-  ShoppingBag,
   ShoppingCart,
   ShieldCheck,
 } from "lucide-react";
@@ -42,9 +42,14 @@ export function Navbar() {
               href="/"
               className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-slate-900"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600 text-white">
-                <ShoppingBag className="h-4 w-4" />
-              </span>
+              <Image
+                src="/images/grabio-logo.png"
+                alt="GRABIO"
+                width={36}
+                height={36}
+                priority
+                className="h-8 w-8 sm:h-9 sm:w-9 object-contain"
+              />
               <span>GRABIO</span>
             </Link>
           </div>

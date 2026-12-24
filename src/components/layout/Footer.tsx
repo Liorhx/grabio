@@ -1,5 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Lock, ShoppingBag, Truck } from "lucide-react";
+import { Lock, Truck } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import {
   getWhatsAppSupportUrl,
@@ -16,9 +17,13 @@ export function Footer() {
               href="/"
               className="flex items-center gap-2 text-lg font-bold text-slate-900"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600 text-white">
-                <ShoppingBag className="h-4 w-4" />
-              </span>
+              <Image
+                src="/images/grabio-logo.png"
+                alt="GRABIO"
+                width={32}
+                height={32}
+                className="h-8 w-8 object-contain"
+              />
               <span>GRABIO</span>
             </Link>
             <p className="mt-3 text-sm text-slate-600">
