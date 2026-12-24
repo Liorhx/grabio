@@ -164,7 +164,7 @@ export async function createAdminProduct(
       input.originalPrice && input.originalPrice > 0
         ? input.originalPrice
         : undefined,
-    stock: input.stock,
+    stock: input.stock ?? 9999,
     category: new mongoose.Types.ObjectId(input.categoryId),
     images: input.images,
     isPublished: input.isPublished,

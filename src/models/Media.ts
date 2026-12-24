@@ -27,7 +27,7 @@ const MediaSchema = new Schema<IMedia>(
       type: Number,
       required: true,
       min: 1,
-      max: 2 * 1024 * 1024,
+      max: 4 * 1024 * 1024,
     },
     data: {
       type: Buffer,

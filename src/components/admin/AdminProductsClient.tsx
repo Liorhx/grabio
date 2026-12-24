@@ -31,7 +31,6 @@ interface ProductFormState {
   description: string;
   price: string;
   originalPrice: string;
-  stock: string;
   categoryId: string;
   isPublished: boolean;
   isFeatured: boolean;
@@ -47,13 +46,78 @@ function emptyForm(defaultCategoryId: string): ProductFormState {
     description: "",
     price: "",
     originalPrice: "",
-    stock: "10",
     categoryId: defaultCategoryId,
     isPublished: true,
     isFeatured: false,
     tags: "",
     images: [],
   };
+}
+
+async function compressImageForUpload(file: File): Promise<File> {
+  const MAX_DIMENSION = 1400;
+  const TARGET_BYTES = 1.2 * 1024 * 1024;
+
+  // Skip canvas re-encode if already small (< 500 KB)
+  if (file.size <= 500 * 1024) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = async () => {
+      URL.revokeObjectURL(objectUrl);
+      try {
+        let { naturalWidth: w, naturalHeight: h } = img;
+        if (w > MAX_DIMENSION || h > MAX_DIMENSION) {
+          const scale = MAX_DIMENSION / Math.max(w, h);
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const toBlob = (mime: string, quality: number) =>
+          new Promise<Blob | null>((res) =>
+            canvas.toBlob((blob) => res(blob), mime, quality)
+          );
+
+        let blob = await toBlob("image/webp", 0.85);
+        if (!blob || blob.type !== "image/webp") {
+          blob = await toBlob("image/jpeg", 0.85);
+        }
+        if (blob && blob.size > TARGET_BYTES) {
+          const retry = await toBlob(blob.type, 0.7);
+          if (retry) blob = retry;
+        }
+
+        if (!blob || blob.size >= file.size) {
+          resolve(file);
+          return;
+        }
+
+        const ext = blob.type === "image/webp" ? "webp" : "jpg";
+        const baseName = file.name.replace(/\.[^.]+$/, "") || "product";
+        resolve(new File([blob], `${baseName}.${ext}`, { type: blob.type }));
+      } catch {
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
+  });
 }
 
 export function AdminProductsClient({
@@ -91,7 +155,6 @@ export function AdminProductsClient({
       description: product.description,
       price: String(product.price),
       originalPrice: product.originalPrice ? String(product.originalPrice) : "",
-      stock: String(product.stock),
       categoryId: catId,
       isPublished: product.isPublished,
       isFeatured: product.isFeatured,
@@ -108,25 +171,38 @@ export function AdminProductsClient({
 
     setUploading(true);
     setError("");
-    const fd = new FormData();
-    Array.from(files).forEach((f) => fd.append("files", f));
 
     try {
-      const res = await fetch("/api/admin/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const data = (await res.json()) as {
-        images?: Array<{ url: string; alt: string }>;
-        error?: string;
-      };
-      if (!res.ok || !data.images) {
-        setError(data.error || "Image upload failed");
-      } else {
+      const compressedFiles = await Promise.all(
+        Array.from(files).map((f) => compressImageForUpload(f))
+      );
+
+      const uploadedImages: Array<{ url: string; alt: string }> = [];
+      // Upload one compressed file per request to stay well under serverless body limits
+      for (const file of compressedFiles) {
+        const fd = new FormData();
+        fd.append("files", file);
+
+        const res = await fetch("/api/admin/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const data = (await res.json()) as {
+          images?: Array<{ url: string; alt: string }>;
+          error?: string;
+        };
+        if (!res.ok || !data.images) {
+          setError(data.error || "Image upload failed");
+          break;
+        }
+        uploadedImages.push(...data.images);
+      }
+
+      if (uploadedImages.length > 0) {
         setForm((prev) => {
           const nextImages = [
             ...prev.images,
-            ...data.images!.map((img, i) => ({
+            ...uploadedImages.map((img, i) => ({
               url: img.url,
               alt: img.alt || prev.name || "Product image",
               isPrimary: prev.images.length === 0 && i === 0,
@@ -187,7 +263,7 @@ export function AdminProductsClient({
       description: form.description.trim(),
       price: Number(form.price),
       originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
-      stock: Number(form.stock),
+      ...(form.id ? {} : { stock: 9999 }),
       categoryId: form.categoryId,
       isPublished: form.isPublished,
       isActive: true,
@@ -300,7 +376,6 @@ export function AdminProductsClient({
               <th className="px-4 py-3">Product</th>
               <th className="px-4 py-3">SKU</th>
               <th className="px-4 py-3">Price</th>
-              <th className="px-4 py-3">Stock</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
@@ -348,19 +423,6 @@ export function AdminProductsClient({
                         {formatINR(product.originalPrice)}
                       </p>
                     )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`font-semibold ${
-                        product.stock === 0
-                          ? "text-rose-600"
-                          : product.stock <= 5
-                            ? "text-amber-600"
-                            : "text-slate-900"
-                      }`}
-                    >
-                      {product.stock}
-                    </span>
                   </td>
                   <td className="px-4 py-3">
                     <button
@@ -416,7 +478,7 @@ export function AdminProductsClient({
             })}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-slate-500">
+                <td colSpan={5} className="py-10 text-center text-slate-500">
                   No products found.
                 </td>
               </tr>
@@ -482,7 +544,7 @@ export function AdminProductsClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Selling Price (₹) *
@@ -511,21 +573,6 @@ export function AdminProductsClient({
                         ...prev,
                         originalPrice: e.target.value,
                       }))
-                    }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Stock *
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    required
-                    value={form.stock}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, stock: e.target.value }))
                     }
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
@@ -639,6 +686,7 @@ export function AdminProductsClient({
                           src={img.url}
                           alt={img.alt}
                           fill
+                          unoptimized={img.url.startsWith("/api/media/")}
                           sizes="100px"
                           className="object-cover"
                         />

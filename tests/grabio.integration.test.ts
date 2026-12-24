@@ -43,6 +43,7 @@ import {
   OrderServiceError,
   requestOrderCancellation,
   requestOrderRecoveryChallenge,
+  trackOrderByPhone,
   verifyOrderRecoveryChallenge,
 } from "@/lib/services/orders";
 import {
@@ -65,9 +66,18 @@ import {
 import { detectImageMimeFromBytes } from "@/lib/security/image-upload";
 import { sanitizeObject } from "@/lib/security/sanitize";
 import { assertSameOrigin } from "@/lib/security/csrf";
+import {
+  generateOrderInvoicePdf,
+  isInvoiceAvailable,
+} from "@/lib/utils/invoice-pdf";
 import { POST as checkoutRoutePost } from "@/app/api/checkout/route";
 import { GET as adminOrdersRouteGet } from "@/app/api/admin/orders/route";
 import { GET as ordersRouteGet } from "@/app/api/orders/route";
+import { GET as mediaRouteGet } from "@/app/api/media/[id]/route";
+import { PATCH as adminProductPatchRoute } from "@/app/api/admin/products/[id]/route";
+import { ADMIN_COOKIE_NAME, attachAdminCookie } from "@/lib/auth/admin-auth";
+import { Media } from "@/models/Media";
+import { NextResponse } from "next/server";
 import { GuestSession } from "@/models/GuestSession";
 import { Product } from "@/models/Product";
 import { Category } from "@/models/Category";
@@ -444,6 +454,21 @@ describe("GRABIO End-to-End Integration Suite", () => {
     });
     expect(recoveredOrder.orderNumber).toBe(order.orderNumber);
     expect(recoveredOrder.shippingAddress.fullName).toBe("Sneha Nair");
+
+    // Simple 1-step Track Order: wrong phone fails; matching phone returns order directly
+    await expect(
+      trackOrderByPhone({
+        orderNumber: order.orderNumber,
+        phone: "9999988888",
+      })
+    ).rejects.toThrow(OrderServiceError);
+
+    const tracked = await trackOrderByPhone({
+      orderNumber: order.orderNumber,
+      phone: "9845098450",
+    });
+    expect(tracked.orderNumber).toBe(order.orderNumber);
+    expect(tracked.shippingAddress.fullName).toBe("Sneha Nair");
   });
 
   it("handles admin auth, product CRUD, order status workflow, cancellation approval, and audit logs", async () => {
@@ -451,6 +476,15 @@ describe("GRABIO End-to-End Integration Suite", () => {
     expect(await authenticateAdmin("owner@grabio.in", "wrong-password")).toBeNull();
     const authed = await authenticateAdmin("owner@grabio.in", ADMIN_TEST_PASSWORD);
     expect(authed?.email).toBe("owner@grabio.in");
+
+    // Verify base64-encoded bcrypt hash also authenticates cleanly
+    const origHash = process.env.ADMIN_PASSWORD_HASH!;
+    process.env.ADMIN_PASSWORD_HASH_B64 = Buffer.from(origHash, "utf8").toString("base64");
+    delete process.env.ADMIN_PASSWORD_HASH;
+    const authedB64 = await authenticateAdmin("owner@grabio.in", ADMIN_TEST_PASSWORD);
+    expect(authedB64?.email).toBe("owner@grabio.in");
+    process.env.ADMIN_PASSWORD_HASH = origHash;
+    delete process.env.ADMIN_PASSWORD_HASH_B64;
 
     await logAdminActivity({
       admin: authed!,
@@ -615,5 +649,122 @@ describe("GRABIO End-to-End Integration Suite", () => {
     };
     expect(ordersBody.hasSession).toBe(false);
     expect(ordersBody.orders).toEqual([]);
+
+    // Invoice eligibility and PDF generation
+    expect(isInvoiceAvailable("Pending")).toBe(false);
+    expect(isInvoiceAvailable("Cancelled")).toBe(false);
+    expect(isInvoiceAvailable("Confirmed")).toBe(true);
+    expect(isInvoiceAvailable("Delivered")).toBe(true);
+
+    const pdf = generateOrderInvoicePdf({
+      _id: "ord_1",
+      orderNumber: "GRB-20261224-123456",
+      items: [
+        {
+          productId: "prod_1",
+          name: "3-Tier Wooden Shelf Floor Lamp",
+          sku: "GRB-LMP-001",
+          image: "/images/products/wooden-shelf-lamp-1.jpg",
+          unitPrice: 1387,
+          originalPrice: 1899,
+          quantity: 1,
+          lineTotal: 1387,
+        },
+      ],
+      subtotal: 1387,
+      totalSavings: 512,
+      shippingFee: 0,
+      totalAmount: 1387,
+      paymentMethod: "COD",
+      paymentStatus: "Pending",
+      status: "Confirmed",
+      statusHistory: [],
+      shippingAddress: {
+        fullName: "Rahul Yadav",
+        phone: "9044914653",
+        pincode: "226020",
+        state: "Uttar Pradesh",
+        city: "Lucknow",
+        houseNumber: "Keshav Nagar",
+        street: "2 Aana Market",
+      },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    const pdfStr = pdf.toString("utf8");
+    expect(pdfStr.startsWith("%PDF-1.4")).toBe(true);
+    expect(pdfStr).toContain("GRB-20261224-123456");
+    expect(pdfStr.trim().endsWith("%%EOF")).toBe(true);
+
+    // Media GET returns full non-empty binary payload (regression check for .lean() BSON.Binary)
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const mediaDoc = await Media.create({
+      filename: "test.png",
+      mimeType: "image/png",
+      size: pngBytes.length,
+      data: pngBytes,
+      uploadedBy: "owner@grabio.in",
+    });
+    const mediaRes = await mediaRouteGet(
+      new Request(`http://localhost:3000/api/media/${String(mediaDoc._id)}`),
+      { params: Promise.resolve({ id: String(mediaDoc._id) }) }
+    );
+    expect(mediaRes.status).toBe(200);
+    const bodyBuf = Buffer.from(await mediaRes.arrayBuffer());
+    expect(bodyBuf.length).toBe(pngBytes.length);
+    expect(bodyBuf.equals(pngBytes)).toBe(true);
+
+    // Route-level PATCH /api/admin/products/[id] updates product without Zod .partial() error
+    const tmpRes = NextResponse.json({ ok: true });
+    attachAdminCookie(tmpRes, adminSession);
+    const adminCookie = tmpRes.cookies.get(ADMIN_COOKIE_NAME)?.value;
+    expect(adminCookie).toBeTruthy();
+    cookieJar.set(ADMIN_COOKIE_NAME, adminCookie!);
+
+    const cat = await createAdminCategory(adminSession, {
+      name: "Lighting",
+      description: "",
+      image: "",
+      isActive: true,
+      sortOrder: 1,
+    });
+    const createdProd = await createAdminProduct(adminSession, {
+      name: "Test Lamp",
+      sku: "LMP-PATCH-1",
+      description: "Lamp description for route patch test.",
+      shortDescription: "Lamp",
+      price: 500,
+      stock: 9999,
+      categoryId: String(cat._id),
+      images: [{ url: `/api/media/${String(mediaDoc._id)}`, alt: "Lamp", isPrimary: true }],
+      isPublished: true,
+      isActive: true,
+      isFeatured: false,
+      tags: [],
+    });
+
+    const patchRes = await adminProductPatchRoute(
+      new Request(`http://localhost:3000/api/admin/products/${createdProd._id}`, {
+        method: "PATCH",
+        headers: {
+          host: "localhost:3000",
+          origin: "http://localhost:3000",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          name: "Updated Lamp",
+          price: 450,
+          originalPrice: 700,
+          images: [{ url: `/api/media/${String(mediaDoc._id)}`, alt: "Updated", isPrimary: true }],
+        }),
+      }),
+      { params: Promise.resolve({ id: createdProd._id }) }
+    );
+    expect(patchRes.status).toBe(200);
+    const patchBody = (await patchRes.json()) as { product: { name: string; price: number } };
+    expect(patchBody.product.name).toBe("Updated Lamp");
+    expect(patchBody.product.price).toBe(450);
   });
 });

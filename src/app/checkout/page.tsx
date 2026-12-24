@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/components/providers/StoreProvider";
-import { formatINR } from "@/lib/utils/format";
+import { formatINR, getEstimatedDeliveryDate } from "@/lib/utils/format";
 import type { SavedAddressDTO } from "@/types";
 
 const INDIAN_STATES = [
@@ -685,6 +685,10 @@ export default function CheckoutPage() {
             <div className="flex justify-between text-slate-700">
               <span>Delivery</span>
               <span className="font-semibold text-emerald-700">FREE</span>
+            </div>
+            <div className="flex justify-between text-xs text-slate-500">
+              <span>Estimated delivery</span>
+              <span>Within 7 days (by {getEstimatedDeliveryDate()})</span>
             </div>
             <div className="border-t border-slate-100 pt-2.5 flex justify-between text-base font-bold text-slate-900">
               <span>Total</span>

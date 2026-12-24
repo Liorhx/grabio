@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  AdminAuthError,
   attachAdminCookie,
   authenticateAdmin,
   logAdminActivity,
@@ -62,6 +63,9 @@ export async function POST(request: Request) {
     attachAdminCookie(response, session);
     return response;
   } catch (err) {
+    if (err instanceof AdminAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     console.error("POST /api/admin/login error:", err);
     return NextResponse.json(
       { error: "Authentication failed" },

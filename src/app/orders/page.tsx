@@ -3,11 +3,16 @@ import Link from "next/link";
 import { Package, ShieldCheck, Truck } from "lucide-react";
 import { getValidGuestSession } from "@/lib/auth/guest-session";
 import { getGuestOrders } from "@/lib/services/orders";
-import { formatDateTimeIN, formatINR } from "@/lib/utils/format";
+import {
+  formatDateTimeIN,
+  formatINR,
+  getEstimatedDeliveryDate,
+} from "@/lib/utils/format";
 import { CANCELLABLE_BY_CUSTOMER_STATUSES } from "@/types";
 import { OrderStatusBadge } from "@/components/store/OrderStatusBadge";
 import { OrderProgressTracker } from "@/components/store/OrderProgressTracker";
 import { CancelOrderButton } from "@/components/store/CancelOrderButton";
+import { InvoiceDownloadButton } from "@/components/store/InvoiceDownloadButton";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +83,10 @@ export default async function MyOrdersPage() {
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
                       Placed on {formatDateTimeIN(order.createdAt)} · Cash on Delivery
+                    </p>
+                    <p className="mt-0.5 text-xs font-medium text-emerald-700">
+                      Est. delivery within 7 days (by{" "}
+                      {getEstimatedDeliveryDate(order.createdAt)})
                     </p>
                   </div>
 
@@ -157,9 +166,15 @@ export default async function MyOrdersPage() {
                     View Order Details &rarr;
                   </Link>
 
-                  {canCancel && (
-                    <CancelOrderButton orderNumber={order.orderNumber} />
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <InvoiceDownloadButton
+                      orderNumber={order.orderNumber}
+                      status={order.status}
+                    />
+                    {canCancel && (
+                      <CancelOrderButton orderNumber={order.orderNumber} />
+                    )}
+                  </div>
                 </div>
               </article>
             );

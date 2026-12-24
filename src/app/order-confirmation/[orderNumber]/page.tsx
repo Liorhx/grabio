@@ -11,11 +11,17 @@ import {
   getValidGuestSession,
 } from "@/lib/auth/guest-session";
 import { getAuthorizedOrder } from "@/lib/services/orders";
-import { formatDateTimeIN, formatINR, getWhatsAppSupportUrl } from "@/lib/utils/format";
+import {
+  formatDateTimeIN,
+  formatINR,
+  getEstimatedDeliveryDate,
+  getWhatsAppSupportUrl,
+} from "@/lib/utils/format";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { OrderStatusBadge } from "@/components/store/OrderStatusBadge";
 import { OrderReferenceSaver } from "@/components/store/OrderReferenceSaver";
 import { CancelOrderButton } from "@/components/store/CancelOrderButton";
+import { InvoiceDownloadButton } from "@/components/store/InvoiceDownloadButton";
 import { OrderProgressTracker } from "@/components/store/OrderProgressTracker";
 import { CANCELLABLE_BY_CUSTOMER_STATUSES } from "@/types";
 
@@ -97,9 +103,17 @@ export default async function OrderConfirmationPage({
             Placed on {formatDateTimeIN(order.createdAt)} · Cash on Delivery ·{" "}
             {totalItems} {totalItems === 1 ? "item" : "items"}
           </p>
+          <p className="mt-0.5 text-xs font-medium text-emerald-700">
+            Estimated delivery within 7 days (by{" "}
+            {getEstimatedDeliveryDate(order.createdAt)})
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <InvoiceDownloadButton
+            orderNumber={order.orderNumber}
+            status={order.status}
+          />
           {canCancel && <CancelOrderButton orderNumber={order.orderNumber} />}
           <Link
             href="/"

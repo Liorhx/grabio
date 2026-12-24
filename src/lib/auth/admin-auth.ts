@@ -37,39 +37,70 @@ export async function verifyPassword(
   return bcrypt.compare(plain, hash);
 }
 
+function resolveEnvPasswordHash(): string | undefined {
+  const b64 = process.env.ADMIN_PASSWORD_HASH_B64?.trim();
+  if (b64) {
+    try {
+      const decoded = Buffer.from(b64, "base64").toString("utf8").trim();
+      if (decoded.startsWith("$2")) return decoded;
+    } catch {
+      // Ignore malformed base64
+    }
+  }
+
+  const raw = process.env.ADMIN_PASSWORD_HASH?.trim();
+  if (!raw) return undefined;
+
+  // Strip optional surrounding quotes if passed literally
+  const unquoted = raw.replace(/^['"]|['"]$/g, "");
+  if (!unquoted.startsWith("$2")) {
+    console.warn(
+      "[GRABIO ADMIN AUTH] ADMIN_PASSWORD_HASH does not look like a bcrypt hash ($2b$...). Run: npm run hash-password -- \"YourPassword\""
+    );
+    return undefined;
+  }
+  return unquoted;
+}
+
 export async function authenticateAdmin(
   email: string,
   password: string
 ): Promise<AdminSession | null> {
   const normalizedEmail = email.trim().toLowerCase();
-  await connectDB();
+  let dbUnavailableError: unknown = null;
 
-  // 1. Check MongoDB Admin accounts
-  const dbAdmin = await Admin.findOne({
-    email: normalizedEmail,
-    isActive: true,
-  });
+  // 1. Check MongoDB Admin accounts (isolated so a transient DB outage still lets env-admin check run)
+  try {
+    await connectDB();
+    const dbAdmin = await Admin.findOne({
+      email: normalizedEmail,
+      isActive: true,
+    });
 
-  if (dbAdmin) {
-    const valid = await verifyPassword(password, dbAdmin.passwordHash);
-    if (!valid) return null;
+    if (dbAdmin) {
+      const valid = await verifyPassword(password, dbAdmin.passwordHash);
+      if (!valid) return null;
 
-    await Admin.updateOne(
-      { _id: dbAdmin._id },
-      { $set: { lastLoginAt: new Date() } }
-    );
+      await Admin.updateOne(
+        { _id: dbAdmin._id },
+        { $set: { lastLoginAt: new Date() } }
+      );
 
-    return {
-      adminId: String(dbAdmin._id),
-      email: dbAdmin.email,
-      name: dbAdmin.name,
-      role: dbAdmin.role,
-    };
+      return {
+        adminId: String(dbAdmin._id),
+        email: dbAdmin.email,
+        name: dbAdmin.name,
+        role: dbAdmin.role,
+      };
+    }
+  } catch (err) {
+    dbUnavailableError = err;
+    console.error("MongoDB admin lookup failed:", err);
   }
 
   // 2. Check environment-configured admin credentials
   const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const envHash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  const envHash = resolveEnvPasswordHash();
 
   if (envEmail && envHash && normalizedEmail === envEmail) {
     const valid = await verifyPassword(password, envHash);
@@ -81,6 +112,13 @@ export async function authenticateAdmin(
       name: "Store Administrator",
       role: "super_admin",
     };
+  }
+
+  if (dbUnavailableError) {
+    throw new AdminAuthError(
+      "Database unavailable. Check your MongoDB Atlas Network Access IP whitelist.",
+      503
+    );
   }
 
   return null;

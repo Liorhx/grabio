@@ -1,4 +1,4 @@
-export const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
 
 export type AllowedImageMime = "image/jpeg" | "image/png" | "image/webp";
 

@@ -46,3 +46,20 @@ export function formatDateTimeIN(date: string | Date): string {
     timeZone: "Asia/Kolkata",
   }).format(new Date(date));
 }
+
+export const ESTIMATED_DELIVERY_DAYS = 7;
+
+export function getEstimatedDeliveryDate(
+  fromDate: string | Date = new Date()
+): string {
+  const base = new Date(fromDate);
+  const target = new Date(
+    base.getTime() + ESTIMATED_DELIVERY_DAYS * 24 * 60 * 60 * 1000
+  );
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(target);
+}

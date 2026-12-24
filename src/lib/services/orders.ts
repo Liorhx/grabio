@@ -344,3 +344,31 @@ export async function verifyOrderRecoveryChallenge(params: {
 
   return serializeOrder(order as unknown as Record<string, unknown>);
 }
+
+/**
+ * Simple 1-step order lookup requiring both Order Number and matching
+ * registered Mobile Number (hashed), with rate limiting at the route layer.
+ * Never exposes order details from an order number alone.
+ */
+export async function trackOrderByPhone(params: {
+  orderNumber: string;
+  phone: string;
+}): Promise<OrderDTO> {
+  await connectDB();
+  const normalizedOrder = params.orderNumber.trim().toUpperCase();
+  const phoneHash = hashPhone(params.phone);
+
+  const order = await Order.findOne({
+    orderNumber: normalizedOrder,
+    "shippingAddress.phoneHash": phoneHash,
+  }).lean();
+
+  if (!order) {
+    throw new OrderServiceError(
+      "No matching order found for these details.",
+      404
+    );
+  }
+
+  return serializeOrder(order as unknown as Record<string, unknown>);
+}

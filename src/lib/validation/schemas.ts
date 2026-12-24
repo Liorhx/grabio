@@ -120,34 +120,50 @@ export const productImageSchema = z.object({
   isPrimary: z.boolean().optional().default(false),
 });
 
-export const productInputSchema = z
-  .object({
-    name: z.string().trim().min(2).max(160),
-    slug: z.string().trim().max(180).optional(),
-    sku: z.string().trim().min(2).max(64).toUpperCase(),
-    description: z.string().trim().min(10).max(5000),
-    shortDescription: z.string().trim().max(300).optional().default(""),
-    price: z.number().min(1, "Selling price must be at least ₹1").max(10000000),
-    originalPrice: z.number().min(0).max(10000000).optional().nullable(),
-    stock: z.number().int().min(0).max(1000000),
-    categoryId: objectIdSchema,
-    images: z.array(productImageSchema).min(1, "At least one product image is required").max(10),
-    isPublished: z.boolean().default(false),
-    isActive: z.boolean().default(true),
-    isFeatured: z.boolean().default(false),
-    tags: z.array(z.string().trim().min(1).max(40)).max(20).optional().default([]),
-  })
-  .refine(
-    (data) =>
-      data.originalPrice === undefined ||
-      data.originalPrice === null ||
-      data.originalPrice === 0 ||
-      data.originalPrice >= data.price,
-    {
-      message: "Original price must be greater than or equal to selling price",
-      path: ["originalPrice"],
-    }
-  );
+export const productBaseSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  slug: z.string().trim().max(180).optional(),
+  sku: z.string().trim().min(2).max(64).toUpperCase(),
+  description: z.string().trim().min(10).max(5000),
+  shortDescription: z.string().trim().max(300).optional().default(""),
+  price: z.number().min(1, "Selling price must be at least ₹1").max(10000000),
+  originalPrice: z.number().min(0).max(10000000).optional().nullable(),
+  stock: z.number().int().min(0).max(1000000).optional().default(9999),
+  categoryId: objectIdSchema,
+  images: z
+    .array(productImageSchema)
+    .min(1, "At least one product image is required")
+    .max(10),
+  isPublished: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+  isFeatured: z.boolean().default(false),
+  tags: z.array(z.string().trim().min(1).max(40)).max(20).optional().default([]),
+});
+
+export const productInputSchema = productBaseSchema.refine(
+  (data) =>
+    data.originalPrice === undefined ||
+    data.originalPrice === null ||
+    data.originalPrice === 0 ||
+    data.originalPrice >= data.price,
+  {
+    message: "Original price must be greater than or equal to selling price",
+    path: ["originalPrice"],
+  }
+);
+
+export const productUpdateSchema = productBaseSchema.partial().refine(
+  (data) =>
+    data.price === undefined ||
+    data.originalPrice === undefined ||
+    data.originalPrice === null ||
+    data.originalPrice === 0 ||
+    data.originalPrice >= data.price,
+  {
+    message: "Original price must be greater than or equal to selling price",
+    path: ["originalPrice"],
+  }
+);
 
 export const categoryInputSchema = z.object({
   name: z.string().trim().min(2).max(80),

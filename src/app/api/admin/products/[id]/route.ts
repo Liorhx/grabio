@@ -9,7 +9,7 @@ import { revalidateCatalogCache } from "@/lib/cache/revalidate-catalog";
 import { assertSameOrigin } from "@/lib/security/csrf";
 import { getClientIp } from "@/lib/security/rate-limit";
 import { sanitizeObject } from "@/lib/security/sanitize";
-import { productInputSchema } from "@/lib/validation/schemas";
+import { productUpdateSchema } from "@/lib/validation/schemas";
 
 export async function PATCH(
   request: Request,
@@ -23,7 +23,7 @@ export async function PATCH(
     const admin = await requireAdmin(["super_admin", "admin"]);
     const { id } = await context.params;
     const rawBody = sanitizeObject(await request.json());
-    const parsed = productInputSchema.partial().safeParse(rawBody);
+    const parsed = productUpdateSchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid product update" },

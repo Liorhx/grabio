@@ -1,12 +1,17 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { unstable_cache } from "next/cache";
-import { ArrowLeft, Lock, Truck } from "lucide-react";
+import { ArrowLeft, CalendarClock, Lock, Truck } from "lucide-react";
 import {
   getPublishedProductBySlug,
   queryPublishedProducts,
 } from "@/lib/services/catalog";
-import { formatINR, getWhatsAppSupportUrl } from "@/lib/utils/format";
+import {
+  formatINR,
+  getEstimatedDeliveryDate,
+  getWhatsAppSupportUrl,
+} from "@/lib/utils/format";
 import { ProductGallery } from "@/components/store/ProductGallery";
 import { ProductDetailActions } from "@/components/store/ProductDetailActions";
 import { ProductCard } from "@/components/store/ProductCard";
@@ -31,24 +36,45 @@ const getCachedOtherProducts = unstable_cache(
   { revalidate: 60, tags: ["catalog"] }
 );
 
+async function RelatedProducts({
+  currentProductId,
+}: {
+  currentProductId: string;
+}) {
+  const allProducts = await getCachedOtherProducts();
+  const relatedProducts = allProducts.products
+    .filter((p) => p._id !== currentProductId)
+    .slice(0, 4);
+
+  if (relatedProducts.length === 0) return null;
+
+  return (
+    <section className="border-t border-slate-200 pt-8 space-y-4">
+      <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+        Related Products
+      </h2>
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-4">
+        {relatedProducts.map((rel) => (
+          <ProductCard key={rel._id} product={rel} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default async function ProductDetailPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [product, allProducts] = await Promise.all([
-    getCachedProduct(slug),
-    getCachedOtherProducts(),
-  ]);
+  const product = await getCachedProduct(slug);
 
   if (!product) {
     notFound();
   }
 
-  const relatedProducts = allProducts.products
-    .filter((p) => p._id !== product._id)
-    .slice(0, 4);
+  const estimatedBy = getEstimatedDeliveryDate();
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-4 pb-20 sm:px-6 sm:py-6 sm:pb-8 lg:px-8 space-y-10">
@@ -89,6 +115,13 @@ export default async function ProductDetailPage({
 
           <ProductDetailActions product={product} />
 
+          <div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3.5 py-2.5 text-xs sm:text-sm text-emerald-900">
+            <CalendarClock className="h-4 w-4 text-emerald-700 shrink-0" />
+            <span>
+              <strong>Estimated delivery within 7 days</strong> (by {estimatedBy})
+            </span>
+          </div>
+
           <div className="flex flex-wrap items-center gap-5 pt-1 text-xs sm:text-sm text-slate-600">
             <span className="inline-flex items-center gap-1.5">
               <Lock className="h-4 w-4 text-slate-400" />
@@ -122,18 +155,20 @@ export default async function ProductDetailPage({
         </div>
       </div>
 
-      {relatedProducts.length > 0 && (
-        <section className="border-t border-slate-200 pt-8 space-y-4">
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-            Related Products
-          </h2>
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-4">
-            {relatedProducts.map((rel) => (
-              <ProductCard key={rel._id} product={rel} />
+      <Suspense
+        fallback={
+          <div className="border-t border-slate-200 pt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[0, 1].map((i) => (
+              <div
+                key={i}
+                className="aspect-square animate-pulse rounded-xl bg-slate-100"
+              />
             ))}
           </div>
-        </section>
-      )}
+        }
+      >
+        <RelatedProducts currentProductId={product._id} />
+      </Suspense>
     </div>
   );
 }

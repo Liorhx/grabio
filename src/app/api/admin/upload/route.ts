@@ -47,7 +47,7 @@ export async function POST(request: Request) {
 
       if (entry.size <= 0 || entry.size > MAX_IMAGE_BYTES) {
         return NextResponse.json(
-          { error: `File "${entry.name}" must be between 1 byte and 2 MB` },
+          { error: `File "${entry.name}" must be between 1 byte and 4 MB` },
           { status: 400 }
         );
       }
