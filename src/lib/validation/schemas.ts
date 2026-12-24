@@ -133,7 +133,7 @@ export const productBaseSchema = z.object({
   images: z
     .array(productImageSchema)
     .min(1, "At least one product image is required")
-    .max(10),
+    .max(20, "A product can have at most 20 images"),
   isPublished: z.boolean().default(false),
   isActive: z.boolean().default(true),
   isFeatured: z.boolean().default(false),

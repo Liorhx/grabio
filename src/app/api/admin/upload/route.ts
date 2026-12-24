@@ -27,9 +27,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (files.length > 6) {
+    if (files.length > 20) {
       return NextResponse.json(
-        { error: "Upload at most 6 images at once" },
+        { error: "Upload at most 20 images at once" },
         { status: 400 }
       );
     }
