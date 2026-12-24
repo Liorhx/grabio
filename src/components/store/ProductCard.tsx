@@ -69,7 +69,15 @@ export function ProductCard({
           </div>
 
           <div className="mt-2.5 sm:mt-3">
-            <AddToCartButton productId={product._id} disabled={!inStock} />
+            <AddToCartButton
+              productId={product._id}
+              disabled={!inStock}
+              productMeta={{
+                name: product.name,
+                sku: product.sku,
+                price: product.price,
+              }}
+            />
           </div>
         </div>
       </div>

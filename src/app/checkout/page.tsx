@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/components/providers/StoreProvider";
+import { trackEvent } from "@/lib/fpixel";
 import { formatINR, getEstimatedDeliveryDate } from "@/lib/utils/format";
 import type { SavedAddressDTO } from "@/types";
 
@@ -116,6 +117,20 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [pendingPayload, setPendingPayload] =
     useState<AddressFormFields | null>(null);
+  const initiatedCheckout = useRef(false);
+
+  useEffect(() => {
+    if (initiatedCheckout.current || isCartLoading || cart.items.length === 0) {
+      return;
+    }
+    initiatedCheckout.current = true;
+    trackEvent("InitiateCheckout", {
+      content_ids: cart.items.map((i) => i.sku),
+      num_items: cart.itemCount,
+      value: cart.totalAmount,
+      currency: "INR",
+    });
+  }, [isCartLoading, cart.items, cart.itemCount, cart.totalAmount]);
 
   useEffect(() => {
     let active = true;

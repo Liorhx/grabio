@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Minus, Plus, ShoppingCart } from "lucide-react";
 import { useStore } from "@/components/providers/StoreProvider";
+import { trackEvent } from "@/lib/fpixel";
 import type { ProductDTO } from "@/types";
 
 const RECENTLY_VIEWED_KEY = "grabio_recently_viewed";
@@ -24,11 +25,23 @@ export function ProductDetailActions({ product }: { product: ProductDTO }) {
   const [loadingMode, setLoadingMode] = useState<"cart" | "buy" | null>(null);
   const [addedSuccess, setAddedSuccess] = useState(false);
   const [error, setError] = useState("");
+  const viewedProductId = useRef<string | null>(null);
 
   const cartItem = cart.items.find((i) => i.productId === product._id);
   const cartQty = cartItem?.quantity ?? 0;
 
   useEffect(() => {
+    if (viewedProductId.current !== product._id) {
+      viewedProductId.current = product._id;
+      trackEvent("ViewContent", {
+        content_ids: [product.sku],
+        content_name: product.name,
+        content_type: "product",
+        value: product.price,
+        currency: "INR",
+      });
+    }
+
     try {
       const primaryImage =
         product.images.find((i) => i.isPrimary)?.url ||
@@ -60,6 +73,13 @@ export function ProductDetailActions({ product }: { product: ProductDTO }) {
     const res = await addToCart(product._id, qtyToAdd);
     setLoadingMode(null);
     if (res.ok) {
+      trackEvent("AddToCart", {
+        content_ids: [product.sku],
+        content_name: product.name,
+        content_type: "product",
+        value: product.price * qtyToAdd,
+        currency: "INR",
+      });
       setAddedSuccess(true);
       setTimeout(() => setAddedSuccess(false), 1800);
     } else {
@@ -88,6 +108,13 @@ export function ProductDetailActions({ product }: { product: ProductDTO }) {
     setError("");
     const res = await addToCart(product._id, quantity);
     if (res.ok) {
+      trackEvent("AddToCart", {
+        content_ids: [product.sku],
+        content_name: product.name,
+        content_type: "product",
+        value: product.price * quantity,
+        currency: "INR",
+      });
       router.push("/checkout");
     } else {
       setLoadingMode(null);

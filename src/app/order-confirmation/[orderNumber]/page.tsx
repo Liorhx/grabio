@@ -20,6 +20,7 @@ import {
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { OrderStatusBadge } from "@/components/store/OrderStatusBadge";
 import { OrderReferenceSaver } from "@/components/store/OrderReferenceSaver";
+import { PurchaseTracker } from "@/components/analytics/PurchaseTracker";
 import { CancelOrderButton } from "@/components/store/CancelOrderButton";
 import { InvoiceDownloadButton } from "@/components/store/InvoiceDownloadButton";
 import { OrderProgressTracker } from "@/components/store/OrderProgressTracker";
@@ -78,6 +79,12 @@ export default async function OrderConfirmationPage({
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
       <OrderReferenceSaver orderNumber={order.orderNumber} />
+      <PurchaseTracker
+        orderId={order.orderNumber}
+        amount={order.totalAmount}
+        contentIds={order.items.map((i) => i.sku)}
+        numItems={totalItems}
+      />
 
       <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4">
         <CheckCircle2 className="h-7 w-7 text-emerald-600 shrink-0 mt-0.5" />

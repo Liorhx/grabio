@@ -3,13 +3,16 @@
 import React, { useState } from "react";
 import { Loader2, Minus, Plus } from "lucide-react";
 import { useStore } from "@/components/providers/StoreProvider";
+import { trackEvent } from "@/lib/fpixel";
 
 export function AddToCartButton({
   productId,
   disabled,
+  productMeta,
 }: {
   productId: string;
   disabled?: boolean;
+  productMeta?: { name: string; sku: string; price: number };
 }) {
   const { cart, addToCart, updateQuantity } = useStore();
   const [loading, setLoading] = useState(false);
@@ -24,7 +27,15 @@ export function AddToCartButton({
     setErrorMsg("");
     const res = await addToCart(productId, 1);
     setLoading(false);
-    if (!res.ok) {
+    if (res.ok && productMeta) {
+      trackEvent("AddToCart", {
+        content_ids: [productMeta.sku],
+        content_name: productMeta.name,
+        content_type: "product",
+        value: productMeta.price,
+        currency: "INR",
+      });
+    } else if (!res.ok) {
       setErrorMsg(res.error || "Could not add");
       setTimeout(() => setErrorMsg(""), 2200);
     }
